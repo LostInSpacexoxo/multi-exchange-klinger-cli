@@ -46,3 +46,11 @@ test('live runner needs an exact opt-in and reports every venue under network in
   assert.equal(enabled.stdout.match(/^PASS /gm).length, 10);
   assert.match(enabled.stdout, /PASS coinbase /);
 });
+
+test('the gated runner reports failed reads and exits nonzero under interception', () => {
+  const cmd = run('scripts/live.js', [], '1', './test/partial.js');
+  assert.equal(cmd.status, 1);
+  assert.match(cmd.stdout, /PASS binance /);
+  assert.match(cmd.stdout, /FAIL coinbase /);
+  assert.equal(cmd.stdout.match(/^FAIL /gm).length, 9);
+});

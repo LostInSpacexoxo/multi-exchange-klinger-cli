@@ -86,7 +86,7 @@ export function markets(base: string, interval: Interval, end: number) {
           pair, interval: size, since: start / 1000,
         });
         // The returned pair key can differ from the requested symbol.
-        const rows = Object.values(result).find(value => typeof value !== 'number');
+        const rows = Object.values(result).find(Array.isArray);
         if (!Array.isArray(rows)) throw new Error('Missing OHLC');
         return rows.map(r => candle(numeric(r[0]) * 1000, r[1], r[2], r[3], r[4], r[6]));
       },

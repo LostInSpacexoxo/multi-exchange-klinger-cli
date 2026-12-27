@@ -20,7 +20,20 @@ export interface Report {
   rows: Row[];
 }
 
-type Source = Market & { buckets: Map<number, Candle> | null };
+type Source = Market & ({ buckets: Map<number, Candle> } | { error: string });
+
+// SDK exceptions can contain HTTP configuration. Only expose recognized codes.
+function requestError(error: unknown): string {
+  const fallback = 'SDK request or response failed';
+  if (!error || typeof error !== 'object' || !('code' in error)) return fallback;
+  const { code } = error;
+  if (typeof code === 'number' && Number.isInteger(code) && code >= 400 && code < 600) {
+    return `SDK request failed (HTTP ${code})`;
+  }
+  if (code === 'ETIMEDOUT' || code === 'ECONNABORTED') return 'SDK request timed out';
+  if (code === 'ENOTFOUND' || code === 'ECONNRESET') return `SDK request failed (${code})`;
+  return fallback;
+}
 
 async function fetchMarket(venue: Venue, adapter: ReturnType<typeof markets>[Venue]): Promise<Source> {
   const market = adapter.market;
@@ -32,14 +45,14 @@ async function fetchMarket(venue: Venue, adapter: ReturnType<typeof markets>[Ven
       if (!existing || candleError(existing)) buckets.set(c.start, c);
     }
     return { venue, market, buckets };
-  } catch {
-    // SDK exceptions can contain HTTP configuration. Keep it out of reports.
-    return { venue, market, buckets: null };
+  } catch (error) {
+    return { venue, market, error: requestError(error) };
   }
 }
 
-function atClose({venue, market, buckets}: Source, close: number, step: number): Row {
-  if (!buckets) return { venue, market, error: 'SDK request or response failed' };
+function atClose(source: Source, close: number, step: number): Row {
+  if ('error' in source) return source;
+  const { venue, market, buckets } = source;
   const history: Candle[] = [];
   // Exact bucket lookups exclude current, future, misaligned and duplicate bars.
   for (let t = close - step; history.length < HISTORY; t -= step) {
